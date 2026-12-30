@@ -5,5 +5,5 @@ set -eu
 cd "$(dirname "$0")"
 rm -rf _site
 mkdir _site
-cp app.html gs1.js _site/
+cp app.html gs1.js labels.js _site/
 cp app.html _site/index.html
