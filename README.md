@@ -16,7 +16,24 @@ The previous address keeps working with the same parameters:
 - 80 more AIs in an expandable, searchable section: dates, logistics, locations, measures, prices, healthcare and more
 - Hints for check digits, dates, lengths and characters. They never block you, so invalid test data is possible
 - Raw input: paste a GS1 string and it is split into the fields
+- Print list with several codes: add them one by one or import them from a spreadsheet, then create a PDF with labels
 - Download as PNG or SVG, copy the image, the raw string or a link to the current values
+
+## Printing Several Codes
+
+Add codes to the print list, or import them under **Import several codes**:
+
+```text
+01;10;17;Copies
+09506000134352;BATCH-1;301231;2
+09506000134352;BATCH-2;311231;1
+```
+
+Column titles are AIs, separated by tab, semicolon or comma, so cells can be pasted directly from a spreadsheet.
+Without titles, each line is one code: a raw string, `(01)09506000134352(10)BATCH-1` or `01=09506000134352&10=BATCH-1`.
+
+The PDF contains the barcodes as vectors in real size, for A4 label sheets or label printers. Print it at 100 %.
+Everything happens in the browser. The list is not saved and is gone after a reload.
 
 ## Prefilling Form Values Using URL Parameters
 
@@ -42,6 +59,7 @@ There are no dependencies to install. Both barcode libraries are loaded from a C
 | --- | --- |
 | `app.html` | Page, styles and user interface |
 | `gs1.js` | AI catalogue, parameters, building and parsing GS1 strings |
+| `labels.js` | List import, label layout and PDF output |
 | `build.sh` | Collects the published files in `_site` |
 
 ```sh
