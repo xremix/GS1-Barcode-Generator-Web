@@ -7,7 +7,7 @@ const raws = text => Labels.parseList(text).items.map(item => item.raw);
 
 test('imports a table from a spreadsheet', () => {
     const list = Labels.parseList('\uFEFFGTIN (01)\t10\tName\tCopies\r\n09506000134352\tA1\tFoo\t3\r\n09506000134352\tA2\tBar\t\r\n\t\tempty\t\r\n');
-    assert.deepEqual(list.items, [
+    assert.deepEqual(list.items.map(({ raw, copies }) => ({ raw, copies })), [
         { raw: `010950600013435210A1${GS}`, copies: 3 },
         { raw: `010950600013435210A2${GS}`, copies: 1 }]);
     assert.deepEqual(list.ignored, ['Name']);
@@ -22,6 +22,16 @@ test('imports csv with quotes, semicolons and lost leading zeros in titles', () 
 test('imports one code per line in every notation', () => {
     assert.deepEqual(raws('0109506000134352\n\n(01)09506000134352(10)A1␝(17)301231\n?10=B%2F2\nhello, world'), [
         '0109506000134352', `010950600013435210A1${GS}17301231`, `10B/2${GS}`, 'hello, world']);
+});
+
+test('a GTIN without its leading zero is reported and can be fixed', () => {
+    const [item] = Labels.parseList('01;10;Copies\n9506000134352;A1;4').items;
+    const advice = Labels.itemAdvice(item);
+    assert.equal(advice.fix.label, 'Add leading zeros');
+    Labels.fixItem(item, advice);
+    assert.equal(item.raw, `010950600013435210A1${GS}`);
+    assert.equal(item.copies, 4);
+    assert.equal(Labels.itemAdvice(item), null);
 });
 
 test('formats fit on their page', () => {

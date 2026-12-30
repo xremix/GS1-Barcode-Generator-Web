@@ -58,10 +58,14 @@ const Labels = (function (GS1) {
 
     const toCopies = value => Math.min(999, Math.max(1, parseInt(value, 10) || 1));
 
+    /* elements keeps values that would not parse back from the raw string, such as a 13-digit GTIN */
+    const itemFromElements = (elements, copies) => ({ raw: GS1.build(elements).raw, elements, copies });
+
+    const itemFromRaw = raw => ({ raw, elements: GS1.parse(raw), copies: 1 });
+
     function itemFromParams(params, copies) {
         const elements = GS1.elementsFromParams(params);
-        const raw = GS1.build(elements).raw;
-        return raw ? { raw, copies: toCopies(copies) } : null;
+        return elements.length ? itemFromElements(elements, toCopies(copies)) : null;
     }
 
     function itemFromLine(line) {
@@ -71,15 +75,15 @@ const Labels = (function (GS1) {
             for (let i = 1; i < parts.length; i += 2) {
                 // Brackets are allowed in values, so only a known AI starts a new element
                 if (isKnownAi(parts[i])) params[parts[i]] = parts[i + 1];
-                else return { raw: line, copies: 1 };
+                else return itemFromRaw(line);
             }
-            return itemFromParams(params) || { raw: line, copies: 1 };
+            return itemFromParams(params) || itemFromRaw(line);
         }
         if (/^\??\d{2,4}=/.test(line)) {
             const item = itemFromParams(GS1.parseQuery(line));
             if (item) return item;
         }
-        return { raw: line.replace(/␝/g, GS1.GS), copies: 1 };
+        return itemFromRaw(line.replace(/␝/g, GS1.GS));
     }
 
     /*
@@ -110,6 +114,21 @@ const Labels = (function (GS1) {
             items = text.split('\n').map(line => line.trim()).filter(Boolean).map(itemFromLine);
         }
         return { items: items.filter(Boolean), skipped: items.filter(item => !item).length, ignored };
+    }
+
+    /* First warning of an item as { element, text, fix? }, or null */
+    function itemAdvice(item) {
+        for (const element of item.elements || []) {
+            const advice = GS1.check(element.field, element.value, element.ai);
+            if (advice && advice.level === 'warn') return Object.assign({ element }, advice);
+        }
+        return null;
+    }
+
+    /* Applies the suggested fix of itemAdvice */
+    function fixItem(item, { element, fix }) {
+        const elements = item.elements.map(other => other === element ? Object.assign({}, other, { value: fix.value }) : other);
+        Object.assign(item, itemFromElements(elements, item.copies));
     }
 
     /* ---------- Layout ---------- */
@@ -254,7 +273,7 @@ const Labels = (function (GS1) {
         return Uint8Array.from(pdf, c => c.charCodeAt(0));
     }
 
-    return { FORMATS, MAX_CODES, MAX_LABELS, MIN_MODULE, customFormat, parseList, toCopies, layoutLabel, layoutPage, pageCount, createPdf };
+    return { FORMATS, MAX_CODES, MAX_LABELS, MIN_MODULE, customFormat, parseList, itemFromElements, itemAdvice, fixItem, toCopies, layoutLabel, layoutPage, pageCount, createPdf };
 })(typeof module !== 'undefined' ? require('./gs1.js') : GS1);
 
 if (typeof module !== 'undefined') module.exports = Labels;

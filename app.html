@@ -147,6 +147,47 @@
         .raw button { flex: none; }
         #rawNote { min-height: 1.5em; margin-top: 6px; font-size: .875rem; }
 
+        /* Print list */
+        .print { padding: clamp(24px, 4vw, 48px) max(16px, 4vw); background: var(--soft); }
+        .print-inner { max-width: 1280px; margin: 0 auto; }
+        .print h2 { font-size: 1.5rem; }
+        .print-grid { display: grid; gap: 32px max(32px, 5vw); align-items: start; }
+        .import { background: var(--bg); border-radius: 6px; padding: 0 16px; margin-bottom: 16px; }
+        .import p { color: var(--muted); font-size: .875rem; margin-bottom: 10px; }
+        .import .actions { padding: 12px 0 16px; }
+        textarea { width: 100%; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; font: .9375rem/1.5 var(--mono); resize: vertical; }
+        #list { list-style: none; margin: 0; padding: 0; max-height: 560px; overflow-y: auto; }
+        #list li { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 8px 14px; align-items: center; padding: 12px; background: var(--bg); border-radius: 6px; }
+        #list li + li { margin-top: 8px; }
+        #list li.editing { box-shadow: inset 0 0 0 2px var(--ink); }
+        #list .thumb { background: #fff; width: 48px; height: 48px; }
+        #list .thumb svg { display: block; width: 100%; height: 100%; }
+        #list .text { font-family: var(--mono); font-size: .875rem; overflow-wrap: anywhere; }
+        #list .row { display: flex; gap: 8px; align-items: center; }
+        #list label { font-size: .875rem; }
+        #list input { width: 4.5em; font-size: 1rem; }
+        #list .hint { min-height: 0; }
+        #import-note:not(:empty), #fix-zeros { margin-bottom: 12px; }
+        .list-empty { padding: 32px 20px; background: var(--bg); border-radius: 6px; color: var(--muted); text-align: center; }
+        .settings { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 16px 20px; }
+        .settings label:not(.check) { display: block; font-weight: 600; margin-bottom: 6px; }
+        .settings .wide { grid-column: 1 / -1; }
+        .check { display: inline-flex; gap: 10px; align-items: center; min-height: 44px; margin-right: 24px; cursor: pointer; }
+        .check input { width: 20px; min-height: 20px; accent-color: #17171a; }
+        #preview { margin-top: 20px; }
+        #preview svg { display: block; width: 100%; max-height: 640px; }
+        #preview .paper { fill: #fff; stroke: #b9b9c0; stroke-width: .3; }
+        .pager { display: flex; justify-content: center; align-items: center; gap: 14px; margin-top: 12px; }
+        .print .actions { margin-top: 20px; }
+        .print button.main { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+        .print button.main:hover { opacity: .85; }
+        #print-note { min-height: 1.5em; margin-top: 10px; font-size: .875rem; color: var(--warn); }
+        @media (min-width: 900px) { .print-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+        @media (max-width: 599px) {
+            #list li { grid-template-columns: 48px minmax(0, 1fr); }
+            #list .row { grid-column: 1 / -1; }
+        }
+
         .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     </style>
 </head>
@@ -181,7 +222,10 @@
             <div class="result-inner">
                 <div class="head">
                     <h2 id="result-title">Barcodes</h2>
-                    <button type="button" id="copy-link" disabled>Copy link</button>
+                    <span class="actions">
+                        <button type="button" id="copy-link" disabled>Copy link</button>
+                        <button type="button" id="add" class="main" disabled>Add to print list</button>
+                    </span>
                 </div>
 
                 <div id="empty" class="sheet empty">
@@ -222,21 +266,94 @@
                         <button type="button" id="copy-raw" class="main" disabled>Copy</button>
                     </div>
                     <p id="rawNote"></p>
+                    <a id="to-list" href="#print" style="color: inherit" hidden></a>
                 </div>
             </div>
         </section>
     </div>
+    <section class="print" id="print" aria-labelledby="print-title">
+        <div class="print-inner">
+            <div class="head">
+                <h2 id="print-title">Print list</h2>
+                <button type="button" id="clear-list" hidden>Clear list</button>
+            </div>
+            <div class="print-grid">
+                <div>
+                    <details class="import" id="import">
+                        <summary>Import several codes</summary>
+                        <p>Paste cells from a spreadsheet with the identifiers as column titles, or one code per line.
+                            A column named Copies sets the number of labels.</p>
+                        <textarea id="import-text" rows="6" spellcheck="false" aria-label="Codes to import" placeholder="01;10;17;Copies&#10;09506000134352;BATCH-1;301231;2&#10;09506000134352;BATCH-2;311231;1"></textarea>
+                        <div class="actions">
+                            <button type="button" id="import-add" class="main">Add codes</button>
+                            <button type="button" id="import-file">Open CSV file</button>
+                            <input type="file" id="file" accept=".csv,.txt,.tsv,text/csv,text/plain" hidden>
+                        </div>
+                    </details>
+                    <p id="import-note" class="hint" role="status"></p>
+                    <button type="button" id="fix-zeros" hidden></button>
+                    <p id="list-empty" class="list-empty">No codes yet. Use "Add to print list" above, or import several at once.</p>
+                    <ul id="list"></ul>
+                </div>
+                <div id="print-setup" hidden>
+                    <div class="settings">
+                        <div class="wide">
+                            <label for="format">Label format</label>
+                            <select id="format"></select>
+                        </div>
+                        <div data-custom hidden>
+                            <label for="custom-w">Width in mm</label>
+                            <input type="number" id="custom-w" min="15" max="300" value="80">
+                        </div>
+                        <div data-custom hidden>
+                            <label for="custom-h">Height in mm</label>
+                            <input type="number" id="custom-h" min="15" max="300" value="40">
+                        </div>
+                        <div>
+                            <label for="kind">Barcode</label>
+                            <select id="kind">
+                                <option value="matrix">Data Matrix</option>
+                                <option value="linear">Code 128</option>
+                                <option value="both">Both</option>
+                            </select>
+                        </div>
+                        <div id="start-field">
+                            <label for="start">Start at label</label>
+                            <input type="number" id="start" min="1" value="1">
+                        </div>
+                        <div class="wide">
+                            <label class="check"><input type="checkbox" id="show-text" checked> Print text</label>
+                            <label class="check"><input type="checkbox" id="outlines"> Print outlines</label>
+                        </div>
+                    </div>
+                    <div class="actions">
+                        <button type="button" id="pdf" class="main">Download PDF</button>
+                        <button type="button" id="pdf-open">Open PDF to print</button>
+                    </div>
+                    <p id="print-note"></p>
+                    <div id="preview"></div>
+                    <div class="pager" id="pager">
+                        <button type="button" id="prev">Previous</button>
+                        <span id="page-info"></span>
+                        <button type="button" id="next">Next</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
     <div id="status" class="sr" role="status"></div>
 
     <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.0/dist/JsBarcode.all.min.js" integrity="sha384-23HNuz0DWwn63+KK+m8UDHqd2vgMZHYpwkTeStjefXlw0bFCKcKUwIDbUhMAj9Wp" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/gh/datalog/datamatrix-svg@2a678f5a4c45a783c3b024c2df76f36ad32667dc/datamatrix.min.js" integrity="sha384-ttP/DrFa3HWf9BefwJpJ6gKQKkD9O60FIC2Hg4c/DNQwCy4N913jqZYPct6fEerV" crossorigin="anonymous"></script>
     <script src="gs1.js"></script>
+    <script src="labels.js"></script>
     <script>
         const $ = id => document.getElementById(id);
         const SVG_NS = 'http://www.w3.org/2000/svg';
         const EXAMPLE = '01=09506000134352&10=BATCH-42&17=301231&21=SN0001';
 
         let gs1String = '';
+        let currentElements = null; // null when the raw text is not a GS1 element string
         let cleared = null; // elements and raw text before "Clear all", for undo
         const controls = new Map(); // field -> { input, select, hint, root }
 
@@ -422,6 +539,7 @@
         /* elements is null when the raw text is not a GS1 element string */
         function render(elements) {
             const hasContent = gs1String.length > 0;
+            currentElements = elements;
             if (hasContent) forgetCleared();
             updateHints();
 
@@ -429,6 +547,8 @@
             $('symbols').hidden = !hasContent;
             $('copy-raw').disabled = !hasContent;
             $('copy-link').disabled = !(elements && elements.length);
+            $('add').disabled = !hasContent;
+            if (!hasContent) stopEditing();
             if (!cleared) $('clear').disabled = !hasContent;
 
             $('debugOutput').replaceChildren(...(elements || []).flatMap(({ ai, value }) => [
@@ -468,6 +588,35 @@
             svg.setAttribute('width', modules * 10);
             svg.setAttribute('height', svg.viewBox.baseVal.height * 10);
             return svg;
+        }
+
+        /* Bars as [x, y, width] in modules, for print and thumbnails. null when the content cannot be encoded. */
+        const geometryCache = new Map();
+        function geometry(raw) {
+            if (geometryCache.has(raw)) return geometryCache.get(raw);
+            if (typeof DATAMatrix === 'undefined' || typeof JsBarcode === 'undefined') return { matrix: null, linear: null };
+            const result = { matrix: null, linear: null };
+            const svg = DATAMatrix({ msg: raw, pad: 0 });
+            const rects = [...svg.querySelector('path').getAttribute('d').matchAll(/M(\d+),(\d+)h(\d+)/g)].map(match => match.slice(1).map(Number));
+            if (rects.length) result.matrix = { size: svg.viewBox.baseVal.width, rects };
+            try {
+                const target = {};
+                let valid = true;
+                JsBarcode(target, raw, { format: 'CODE128', valid: ok => { valid = ok; } });
+                const bits = valid ? target.encodings.map(encoding => encoding.data).join('') : '';
+                if (bits) result.linear = { size: bits.length, rects: [...bits.matchAll(/1+/g)].map(run => [run.index, 0, run[0].length]) };
+            } catch (error) { /* stays null and is reported in the list */ }
+            geometryCache.set(raw, result);
+            return result;
+        }
+
+        const rectsToPath = rects => rects.map(([x, y, width]) => `M${x} ${y}h${width}v1h-${width}z`).join('');
+
+        function svgNode(tag, attributes, ...children) {
+            const node = document.createElementNS(SVG_NS, tag);
+            Object.entries(attributes).forEach(([name, value]) => node.setAttribute(name, value));
+            node.append(...children);
+            return node;
         }
 
         function createCode128() {
@@ -574,6 +723,240 @@
             $('clear').textContent = 'Undo clear';
         }
 
+        /* ---------- Print list ---------- */
+
+        let items = []; // { raw, elements, copies }, elements is null for free text
+        let editing = null;
+        let previewPage = 0;
+
+        function readableLines({ raw, elements }) {
+            if (elements) return elements.map(({ ai, value }) => `(${ai}) ${value}`);
+            return [raw.split(GS1.GS).join(' ').trim()];
+        }
+
+        function stopEditing() {
+            if (!editing) return;
+            editing = null;
+            $('add').textContent = $('add').dataset.label = 'Add to print list';
+            renderList();
+        }
+
+        function addCurrent() {
+            if (editing) {
+                Object.assign(editing, { raw: gs1String, elements: currentElements });
+                stopEditing();
+                run($('add'), 'Updated', async () => {});
+            } else if (items.length >= Labels.MAX_CODES) {
+                run($('add'), 'List is full', async () => {});
+            } else {
+                items.push({ raw: gs1String, elements: currentElements, copies: 1 });
+                run($('add'), 'Added', async () => {});
+            }
+            renderList();
+        }
+
+        function editItem(item) {
+            editing = item;
+            if (item.elements) {
+                writeElements(item.elements);
+                revealUsedGroups();
+                updateBarcode();
+            } else {
+                $('rawInput').value = item.raw;
+                generateBarcodeFromRaw();
+            }
+            clearTimeout($('add').timer);
+            $('add').textContent = $('add').dataset.label = 'Update in list';
+            renderList();
+            document.querySelector('.page').scrollIntoView();
+        }
+
+        function removeItem(item) {
+            items = items.filter(other => other !== item);
+            if (editing === item) stopEditing();
+            renderList();
+        }
+
+        function importText(text) {
+            const list = Labels.parseList(text);
+            const added = list.items.slice(0, Labels.MAX_CODES - items.length);
+            items.push(...added);
+            const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
+            const notes = [added.length ? `${plural(added.length, 'code')} added.` : 'No codes found.'];
+            if (added.length < list.items.length) notes.push(`The list holds ${Labels.MAX_CODES} codes, ${list.items.length - added.length} were left out.`);
+            if (list.skipped) notes.push(`${plural(list.skipped, 'row')} without values skipped.`);
+            if (list.ignored.length) notes.push(`Ignored columns: ${list.ignored.join(', ')}.`);
+            $('import-note').textContent = notes.join(' ');
+            if (added.length) {
+                $('import-text').value = '';
+                $('import').open = false;
+            }
+            renderList();
+        }
+
+        function warningNode(item) {
+            const node = el('div', { className: 'hint warn', textContent: encodingWarning(item) });
+            const advice = !node.textContent && Labels.itemAdvice(item);
+            if (!advice) return node;
+            node.textContent = `(${advice.element.ai}) ${advice.text}`;
+            if (advice.fix) {
+                const button = el('button', { type: 'button', className: 'link', textContent: advice.fix.label });
+                button.addEventListener('click', () => { Labels.fixItem(item, advice); stopEditing(); renderList(); });
+                node.append('. ', button);
+            }
+            return node;
+        }
+
+        /* Codes that only lack leading zeros, which spreadsheets like to remove */
+        const zeroFixes = () => items
+            .map(item => ({ item, advice: Labels.itemAdvice(item) }))
+            .filter(({ advice }) => advice && advice.fix && advice.fix.label === 'Add leading zeros');
+
+        function encodingWarning(item) {
+            const { matrix, linear } = geometry(item.raw);
+            const kind = $('kind').value;
+            if (kind !== 'linear' && !matrix) return 'Too long for a Data Matrix, it will be missing';
+            if (kind !== 'matrix' && !linear) return 'Code 128 cannot encode this, it will be missing';
+            return '';
+        }
+
+        function renderList() {
+            $('list').replaceChildren(...items.map((item, index) => {
+                const { matrix } = geometry(item.raw);
+                const thumb = el('div', { className: 'thumb' });
+                if (matrix) thumb.append(svgNode('svg', { viewBox: `-2 -2 ${matrix.size + 4} ${matrix.size + 4}`, 'shape-rendering': 'crispEdges', 'aria-hidden': 'true' },
+                    svgNode('path', { d: rectsToPath(matrix.rects) })));
+                const copies = el('input', { type: 'number', min: 1, max: 999, value: item.copies });
+                copies.setAttribute('aria-label', `Copies of code ${index + 1}`);
+                copies.addEventListener('input', () => { item.copies = Labels.toCopies(copies.value); updatePrint(); });
+                copies.addEventListener('change', () => { copies.value = item.copies; });
+                const edit = el('button', { type: 'button', textContent: 'Edit' });
+                edit.setAttribute('aria-label', `Edit code ${index + 1}`);
+                edit.addEventListener('click', () => editItem(item));
+                const remove = el('button', { type: 'button', textContent: 'Remove' });
+                remove.setAttribute('aria-label', `Remove code ${index + 1}`);
+                remove.addEventListener('click', () => removeItem(item));
+                return el('li', { className: item === editing ? 'editing' : '' }, thumb,
+                    el('div', {}, el('div', { className: 'text', textContent: readableLines(item).join(' ') }),
+                        warningNode(item)),
+                    el('div', { className: 'row' }, el('label', {}, 'Copies ', copies), edit, remove));
+            }));
+            const fixes = zeroFixes().length;
+            $('fix-zeros').hidden = fixes < 2;
+            $('fix-zeros').textContent = `Add leading zeros to ${fixes} codes`;
+            $('list-empty').hidden = items.length > 0;
+            $('clear-list').hidden = $('print-setup').hidden = $('to-list').hidden = !items.length;
+            $('to-list').textContent = `Go to print list (${items.length})`;
+            updatePrint();
+        }
+
+        function currentFormat() {
+            const clamp = id => Math.min(300, Math.max(15, parseFloat($(id).value) || 15));
+            return Labels.FORMATS.find(format => format.id === $('format').value) ||
+                Labels.customFormat(clamp('custom-w'), clamp('custom-h'));
+        }
+
+        function printJob() {
+            const format = currentFormat();
+            const kind = $('kind').value;
+            const perPage = format.cols * format.rows;
+            const start = Math.min(perPage, Math.max(1, parseInt($('start').value, 10) || 1));
+            const labels = [];
+            let cut = 0;
+            let small = 0;
+            items.forEach(item => {
+                const { matrix, linear } = geometry(item.raw);
+                const label = Labels.layoutLabel({
+                    matrix: kind !== 'linear' && matrix,
+                    linear: kind !== 'matrix' && linear,
+                    lines: $('show-text').checked ? readableLines(item) : []
+                }, format.w, format.h);
+                if (label.cut) cut++;
+                if (label.module < Labels.MIN_MODULE) small++;
+                for (let i = 0; i < item.copies; i++) labels.push(label);
+            });
+            return { format, start, labels, cut, small, pages: Labels.pageCount(format, labels.length, start) };
+        }
+
+        const jobPage = (job, page) => Labels.layoutPage(job.format, job.labels, job.start, page, $('outlines').checked);
+
+        function updatePrint() {
+            if (!items.length) return;
+            const job = printJob();
+            const { format, labels, pages } = job;
+            const tooMany = labels.length > Labels.MAX_LABELS;
+            document.querySelectorAll('[data-custom]').forEach(field => { field.hidden = format.id !== 'custom'; });
+            $('start-field').hidden = format.cols * format.rows === 1;
+            $('start').max = format.cols * format.rows;
+            $('pdf').disabled = $('pdf-open').disabled = tooMany;
+
+            const notes = [];
+            if (tooMany) notes.push(`${labels.length} labels are too many for one PDF. The limit is ${Labels.MAX_LABELS}.`);
+            if (job.small) notes.push(`Bars get very fine on ${job.small} of ${items.length} codes and may not scan. Use a larger label${$('kind').value === 'matrix' ? '' : ' or Data Matrix only'}.`);
+            if (job.cut) notes.push(`Text does not fit completely on ${job.cut} of ${items.length} codes.`);
+            $('print-note').textContent = notes.join(' ');
+
+            previewPage = Math.min(previewPage, pages - 1);
+            const page = jobPage(job, previewPage);
+            const frames = Labels.layoutPage(format, labels, job.start, previewPage, true).frames;
+            $('preview').replaceChildren(svgNode('svg', {
+                viewBox: `-1 -1 ${format.pageW + 2} ${format.pageH + 2}`, role: 'img', 'aria-label': `Preview of page ${previewPage + 1}`
+            },
+                svgNode('rect', { class: 'paper', width: format.pageW, height: format.pageH }),
+                ...frames.map(({ x, y, w, h }) => svgNode('rect', {
+                    x, y, width: w, height: h, fill: 'none', 'stroke-width': .2,
+                    ...($('outlines').checked ? { stroke: '#777' } : { stroke: '#c4c4cc', 'stroke-dasharray': '1 1' })
+                })),
+                ...page.shapes.map(({ x, y, ux, uy, rects }) => svgNode('path', { d: rectsToPath(rects), transform: `translate(${x} ${y}) scale(${ux} ${uy})` })),
+                ...page.texts.map(({ x, y, size, text }) => svgNode('text', {
+                    x, y, 'font-size': size, 'font-family': 'Courier, monospace', textLength: text.length * size * 0.6, 'xml:space': 'preserve'
+                }, text))));
+            $('page-info').textContent = `Page ${previewPage + 1} of ${pages}, ${labels.length} label${labels.length === 1 ? '' : 's'}`;
+            $('prev').disabled = previewPage === 0;
+            $('next').disabled = previewPage >= pages - 1;
+        }
+
+        function pdfBlob() {
+            const job = printJob();
+            const pages = Array.from({ length: job.pages }, (_, page) => jobPage(job, page));
+            return new Blob([Labels.createPdf(job.format, pages)], { type: 'application/pdf' });
+        }
+
+        function openPdf() {
+            const url = URL.createObjectURL(pdfBlob());
+            if (!window.open(url, '_blank')) throw new Error('The browser blocked the new tab');
+            setTimeout(() => URL.revokeObjectURL(url), 60000);
+        }
+
+        function setupPrint() {
+            $('format').append(...Labels.FORMATS.map(({ id, name }) => new Option(name, id)), new Option('Label printer, custom size', 'custom'));
+            $('add').addEventListener('click', addCurrent);
+            $('import-add').addEventListener('click', () => importText($('import-text').value));
+            $('import-file').addEventListener('click', () => $('file').click());
+            $('file').addEventListener('change', async () => {
+                const [file] = $('file').files;
+                if (file) importText(await file.text());
+                $('file').value = '';
+            });
+            $('fix-zeros').addEventListener('click', () => {
+                zeroFixes().forEach(({ item, advice }) => Labels.fixItem(item, advice));
+                stopEditing();
+                renderList();
+            });
+            $('clear-list').addEventListener('click', () => {
+                items = [];
+                $('import-note').textContent = '';
+                stopEditing();
+                renderList();
+            });
+            ['format', 'custom-w', 'custom-h', 'start', 'show-text', 'outlines'].forEach(id => $(id).addEventListener('input', updatePrint));
+            $('kind').addEventListener('input', renderList);
+            $('prev').addEventListener('click', () => { previewPage--; updatePrint(); });
+            $('next').addEventListener('click', () => { previewPage++; updatePrint(); });
+            $('pdf').addEventListener('click', event => run(event.currentTarget, 'Saved', async () => download(pdfBlob(), 'gs1-labels.pdf')));
+            $('pdf-open').addEventListener('click', event => run(event.currentTarget, 'Opened', async () => openPdf()));
+        }
+
         /* ---------- Start ---------- */
 
         function prefill(search) {
@@ -584,6 +967,7 @@
         }
 
         buildForm();
+        setupPrint();
         $('rawInput').addEventListener('input', generateBarcodeFromRaw);
         $('search').addEventListener('input', filterGroups);
         $('clear').addEventListener('click', toggleClear);
