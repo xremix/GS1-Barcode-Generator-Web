@@ -17,6 +17,7 @@ The previous address keeps working with the same parameters:
 - Hints for check digits, dates, lengths and characters. They never block you, so invalid test data is possible
 - Raw input: paste a GS1 string and it is split into the fields
 - Print list with several codes: add them one by one or import them from a spreadsheet, then create a PDF with labels
+- Random values for testing: one click fills the form, or adds up to 500 different codes to the print list
 - Download as PNG or SVG, copy the image, the raw string or a link to the current values
 
 ## Printing Several Codes
@@ -34,6 +35,12 @@ Without titles, each line is one code: a raw string, `(01)09506000134352(10)BATC
 
 The PDF contains the barcodes as vectors in real size, for A4 label sheets or label printers. Print it at 100 %.
 Everything happens in the browser. The list is not saved and is gone after a reload.
+
+## Random Test Codes
+
+**Random values** replaces the identifiers in use with new values, or fills the basic fields if the form is empty.
+**Generate random codes** in the print list does the same for many codes at once.
+Check digits and dates are valid. GTINs and other GS1 keys use the prefix 952, which GS1 reserves for examples.
 
 ## Prefilling Form Values Using URL Parameters
 
@@ -60,6 +67,7 @@ There are no dependencies to install. Both barcode libraries are loaded from a C
 | `app.html` | Page, styles and user interface |
 | `gs1.js` | AI catalogue, parameters, building and parsing GS1 strings |
 | `labels.js` | List import, label layout and PDF output |
+| `random.js` | Random test values |
 | `build.sh` | Collects the published files in `_site` |
 
 ```sh
