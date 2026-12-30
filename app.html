@@ -60,6 +60,8 @@
 
         .head { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 28px; }
 
+        .form .actions { flex-basis: 100%; } /* own row, so "Undo" does not move the random button */
+
         /* Controls */
         button, input, select { font: inherit; color: inherit; }
 
@@ -154,7 +156,8 @@
         .print-grid { display: grid; gap: 32px max(32px, 5vw); align-items: start; }
         .import { background: var(--bg); border-radius: 6px; padding: 0 16px; margin-bottom: 16px; }
         .import p { color: var(--muted); font-size: .875rem; margin-bottom: 10px; }
-        .import .actions { padding: 12px 0 16px; }
+        .import .actions { padding: 12px 0 16px; align-items: center; }
+        #random-count { width: 5.5em; }
         textarea { width: 100%; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; font: .9375rem/1.5 var(--mono); resize: vertical; }
         #list { list-style: none; margin: 0; padding: 0; max-height: 560px; overflow-y: auto; }
         #list li { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 8px 14px; align-items: center; padding: 12px; background: var(--bg); border-radius: 6px; }
@@ -197,8 +200,13 @@
             <div class="form-inner">
                 <div class="head">
                     <h1>GS1 Barcode Generator</h1>
-                    <button type="button" id="clear" disabled>Clear all</button>
+                    <span class="actions">
+                        <button type="button" id="random" aria-describedby="random-note">Random values</button>
+                        <button type="button" id="undo-random" hidden>Undo</button>
+                        <button type="button" id="clear" disabled>Clear all</button>
+                    </span>
                 </div>
+                <p id="random-note" class="sr">Fills the identifiers in use with new values, or the basic fields if the form is empty.</p>
 
                 <div id="fields-container" class="fields"></div>
 
@@ -289,9 +297,18 @@
                             <input type="file" id="file" accept=".csv,.txt,.tsv,text/csv,text/plain" hidden>
                         </div>
                     </details>
+                    <details class="import" id="generate">
+                        <summary>Generate random codes</summary>
+                        <p>Creates different codes for testing, <span id="random-fields"></span></p>
+                        <div class="actions">
+                            <label for="random-count">Number of codes</label>
+                            <input type="number" id="random-count" min="1" max="500" value="10">
+                            <button type="button" id="random-add" class="main">Add random codes</button>
+                        </div>
+                    </details>
                     <p id="import-note" class="hint" role="status"></p>
                     <button type="button" id="fix-zeros" hidden></button>
-                    <p id="list-empty" class="list-empty">No codes yet. Use "Add to print list" above, or import several at once.</p>
+                    <p id="list-empty" class="list-empty">No codes yet. Use "Add to print list" above, or import or generate several at once.</p>
                     <ul id="list"></ul>
                 </div>
                 <div id="print-setup" hidden>
@@ -346,6 +363,7 @@
     <script src="https://cdn.jsdelivr.net/gh/datalog/datamatrix-svg@2a678f5a4c45a783c3b024c2df76f36ad32667dc/datamatrix.min.js" integrity="sha384-ttP/DrFa3HWf9BefwJpJ6gKQKkD9O60FIC2Hg4c/DNQwCy4N913jqZYPct6fEerV" crossorigin="anonymous"></script>
     <script src="gs1.js"></script>
     <script src="labels.js"></script>
+    <script src="random.js"></script>
     <script>
         const $ = id => document.getElementById(id);
         const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -354,6 +372,7 @@
         let gs1String = '';
         let currentElements = null; // null when the raw text is not a GS1 element string
         let cleared = null; // elements and raw text before "Clear all", for undo
+        let beforeRandom = null; // the same before "Random values"
         const controls = new Map(); // field -> { input, select, hint, root }
 
         /* ---------- Form ---------- */
@@ -540,6 +559,10 @@
             const hasContent = gs1String.length > 0;
             currentElements = elements;
             if (hasContent) forgetCleared();
+            beforeRandom = null;
+            $('undo-random').hidden = true;
+            const used = elements && elements.length ? elements : GS1.CORE.map(({ ai }) => ({ ai }));
+            $('random-fields').textContent = `with ${elements && elements.length ? 'the identifiers filled in above' : 'the basic identifiers'}: ${used.map(({ ai }) => `(${ai})`).join(' ')}`;
             updateHints();
 
             $('empty').hidden = hasContent;
@@ -707,19 +730,50 @@
             $('clear').textContent = 'Clear all';
         }
 
+        const snapshot = () => ({ elements: readElements(), raw: gs1String });
+
+        function restore({ elements, raw }) {
+            writeElements(elements);
+            revealUsedGroups();
+            gs1String = $('rawInput').value = raw;
+            render(elements.length || !raw ? elements : null);
+        }
+
         function toggleClear() {
             if (cleared) {
-                const { elements, raw } = cleared;
-                writeElements(elements);
-                revealUsedGroups();
-                gs1String = $('rawInput').value = raw;
-                render(elements.length ? elements : null);
+                restore(cleared);
                 return;
             }
-            cleared = { elements: readElements(), raw: gs1String };
+            cleared = snapshot();
             writeElements([]);
             updateBarcode();
             $('clear').textContent = 'Undo clear';
+        }
+
+        /* ---------- Random values ---------- */
+
+        /* Undo returns to the last values that were not random, however often the button was pressed */
+        function randomize() {
+            const before = beforeRandom || snapshot();
+            writeElements(GS1Random.elements(readElements()));
+            updateBarcode();
+            beforeRandom = before;
+            $('undo-random').hidden = !before.raw;
+            $('status').textContent = 'Random values filled in';
+        }
+
+        function addRandomCodes() {
+            const wanted = Math.min(Labels.MAX_CODES, Math.max(1, parseInt($('random-count').value, 10) || 1));
+            const count = Math.min(wanted, Labels.MAX_CODES - items.length);
+            const template = readElements();
+            $('random-count').value = wanted;
+            for (let i = 0; i < count; i++) {
+                const elements = GS1Random.elements(template);
+                items.push({ raw: GS1.build(elements).raw, elements, copies: 1 });
+            }
+            $('import-note').textContent = `${count} random code${count === 1 ? '' : 's'} added.` +
+                (count < wanted ? ` The list holds ${Labels.MAX_CODES} codes.` : '');
+            renderList();
         }
 
         /* ---------- Print list ---------- */
@@ -970,6 +1024,9 @@
         $('rawInput').addEventListener('input', generateBarcodeFromRaw);
         $('search').addEventListener('input', filterGroups);
         $('clear').addEventListener('click', toggleClear);
+        $('random').addEventListener('click', randomize);
+        $('undo-random').addEventListener('click', () => { restore(beforeRandom); $('random').focus(); });
+        $('random-add').addEventListener('click', addRandomCodes);
         $('example').addEventListener('click', () => prefill(EXAMPLE));
         $('symbols').addEventListener('click', event => {
             const button = event.target.closest('button');
