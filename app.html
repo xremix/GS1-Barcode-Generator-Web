@@ -5,264 +5,600 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>GS1 Barcode Generator</title>
-    <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.0/dist/JsBarcode.all.min.js"></script>
-    <script src="https://rawcdn.githack.com/datalog/datamatrix-svg/2a678f5a4c45a783c3b024c2df76f36ad32667dc/datamatrix.min.js"></script>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <script>
-        function getQueryParams() {
-            const params = {};
-            const queryString = window.location.search.substring(1);
-            const regex = /([^&=]+)=([^&]*)/g;
-            let m;
-            while (m = regex.exec(queryString)) {
-                params[decodeURIComponent(m[1])] = decodeURIComponent(m[2]);
-            }
-            return params;
-        }
-
-        function prefillForm() {
-            const params = getQueryParams();
-            document.querySelectorAll('#fields-container [data-ai]').forEach(inputContainer => {
-                const ai = inputContainer.getAttribute('data-ai');
-                if (params[ai]) {
-                    inputContainer.querySelector('input').value = params[ai];
-                }
-            });
-            if (Object.keys(params).length > 0){
-
-                updateBarcode();
-            }
-        }
-
-        window.onload = prefillForm;
-    </script>
+    <meta name="description" content="Generate GS1 Data Matrix and Code 128 test barcodes from application identifiers such as GTIN, batch, expiration date and serial number.">
+    <meta name="color-scheme" content="light dark">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23ffd21f' d='M0 0h16v16H0z'/%3E%3Cpath d='M3 3h1v10H3zM5 3h2v10H5zM8 3h1v10H8zM10 3h1v10h-1zM12 3h1v10h-1z'/%3E%3C/svg%3E">
     <style>
-        input#rawInput{
-            white-space: pre-wrap;
-            background: rgba(0,0,0,0.1);
-            padding: 10px;
-            font-family: monospace;
-            font-weight: bold; 
-            font-size: 1.5em;
-            text-align: center;
+        :root {
+            --bg: #fff;
+            --ink: #17171a;
+            --muted: #5c5c66;
+            --line: #8b8b95;
+            --soft: #f1f1f3;
+            --warn: #a33a00;
+            --label-bg: #ffd21f;
+            --label-ink: #17171a;
+            --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
         }
-        svg#barcode{
+
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: #17171a;
+                --ink: #f4f4f5;
+                --muted: #b0b0ba;
+                --line: #74747f;
+                --soft: #26262b;
+                --warn: #ffb077;
+                --label-bg: #f0c30f;
+            }
+        }
+
+        * { box-sizing: border-box; min-width: 0; }
+        [hidden] { display: none !important; }
+
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: var(--ink);
+            font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        }
+
+        h1, h2, p, figure { margin: 0; }
+        h1 { font-size: clamp(1.75rem, 3vw, 2.25rem); line-height: 1.1; letter-spacing: -.02em; }
+        h2 { font-size: 1.25rem; line-height: 1.2; }
+
+        .page { display: grid; min-height: 100vh; }
+        .form, .result { padding: clamp(24px, 4vw, 48px) max(16px, 4vw); }
+        .result { background: var(--label-bg); color: var(--label-ink); }
+
+        @media (min-width: 900px) {
+            .page { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+            .result-inner { position: sticky; top: clamp(24px, 4vw, 48px); }
+            .form-inner { max-width: 640px; margin-left: auto; }
+            .result-inner { max-width: 640px; }
+        }
+
+        .head { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 28px; }
+
+        /* Controls */
+        button, input, select { font: inherit; color: inherit; }
+
+        button {
+            min-height: 44px;
+            padding: 8px 16px;
+            border: 1.5px solid currentColor;
+            border-radius: 6px;
+            background: transparent;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        button:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+        button:disabled { opacity: .45; cursor: not-allowed; }
+        button.main { background: var(--label-ink); border-color: var(--label-ink); color: #fff; }
+        button.main:hover { background: #3a3a42; }
+        button.link { min-height: 0; padding: 0; border: 0; text-decoration: underline; text-underline-offset: 2px; }
+        button.link:hover { background: none; text-decoration-thickness: 2px; }
+
+        input, select {
             width: 100%;
+            min-height: 46px;
+            padding: 8px 12px;
+            border: 1.5px solid var(--line);
+            border-radius: 6px;
+            background: var(--bg);
         }
+
+        input::placeholder { color: var(--muted); opacity: 1; }
+        :focus-visible { outline: 3px solid #2f6bff; outline-offset: 2px; }
+
+        /* Fields */
+        .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 18px 20px; }
+        .field label { display: block; margin-bottom: 6px; font-weight: 600; }
+        .ai { font-family: var(--mono); font-weight: 400; font-size: .9em; color: var(--muted); white-space: nowrap; }
+        .control { position: relative; display: flex; gap: 8px; }
+        .control select { flex: 0 0 9.5em; }
+        .hint { min-height: 1.5em; margin-top: 4px; font-size: .875rem; color: var(--muted); }
+        .hint.warn { color: var(--warn); }
+        .hint button { font-size: inherit; }
+
+        .pick { flex: 0 0 46px; padding: 0; display: grid; place-items: center; border-color: var(--line); }
+        .native-date { position: absolute; right: 0; bottom: 0; width: 46px; min-height: 0; height: 46px; padding: 0; opacity: 0; pointer-events: none; }
+
+        /* Expandable identifiers */
+        summary { cursor: pointer; font-weight: 600; min-height: 48px; display: flex; align-items: center; gap: 10px; list-style: none; }
+        summary::-webkit-details-marker { display: none; }
+        summary::before { content: ""; flex: none; width: 8px; height: 8px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+        details[open] > summary::before { transform: rotate(45deg); }
+        .badge { margin-left: auto; font-size: .875rem; font-weight: 400; color: var(--muted); }
+        .badge.used { padding: 2px 10px; border-radius: 99px; background: #ffd21f; color: #17171a; font-weight: 600; }
+
+        .more { margin-top: 16px; }
+        .more > summary { padding: 0 16px; background: var(--soft); border-radius: 6px; }
+        .more > input { margin: 16px 0 8px; }
+        .group { border-bottom: 1px solid color-mix(in srgb, var(--line) 45%, transparent); }
+        .group .fields { padding: 8px 0 20px; }
+        .disclaimer { margin-top: 32px; font-size: .875rem; color: var(--muted); }
+        .disclaimer a { color: inherit; }
+
+        /* Result */
+        .result .head { margin-bottom: 20px; }
+        .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+        .sheet { background: #fff; color: #17171a; border-radius: 10px; box-shadow: 0 2px 0 rgb(0 0 0 / .18); }
+        .empty { padding: 48px 24px; text-align: center; }
+        .empty p { max-width: 34ch; margin: 0 auto 20px; }
+        figure { padding: 20px; }
+        figure + figure { border-top: 2px dashed #c9c9cf; }
+        figcaption { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; font-weight: 600; margin-bottom: 14px; }
+        figcaption button { min-height: 44px; padding: 6px 12px; font-size: .9375rem; }
+        .symbol { display: grid; place-items: center; }
+        .symbol svg { display: block; max-width: 100%; height: auto; }
+        #datamatrix svg { width: min(210px, 60vw); }
+        .note { margin-top: 10px; font-size: .875rem; color: #a33a00; text-align: center; }
+
+        .strings { margin-top: 24px; }
+        .strings label { display: block; font-weight: 600; margin-bottom: 6px; }
+        #debugOutput { font-family: var(--mono); overflow-wrap: anywhere; margin-bottom: 14px; }
+        #debugOutput b { font-weight: 700; }
+        #debugOutput span { font-size: 1.5em; line-height: 1; vertical-align: -.1em; }
+        .raw { display: flex; gap: 8px; }
+        .raw input { background: #fff; color: #17171a; border-color: #17171a; font-family: var(--mono); }
+        .raw input::placeholder { color: #5c5c66; }
+        .raw button { flex: none; }
+        #rawNote { min-height: 1.5em; margin-top: 6px; font-size: .875rem; }
+
+        .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     </style>
 </head>
 
-<body class="">
+<body>
+    <div class="page">
+        <main class="form">
+            <div class="form-inner">
+                <div class="head">
+                    <h1>GS1 Barcode Generator</h1>
+                    <button type="button" id="clear" disabled>Clear all</button>
+                </div>
 
-    <nav class="navbar navbar-expand-lg bg-body-tertiary">
-        <div class="container">
-            <a class="navbar-brand" href="#">GS1 Barcode Generator</a>
-        </div>
-    </nav>
+                <div id="fields-container" class="fields"></div>
 
-    <div class="container py-4">
+                <details id="more" class="more">
+                    <summary>More application identifiers <span class="badge" id="more-badge"></span></summary>
+                    <input type="search" id="search" placeholder="Search by name or number, e.g. weight or 310" aria-label="Search application identifiers" autocomplete="off">
+                    <div id="groups"></div>
+                    <p id="no-match" hidden>No application identifier matches your search.</p>
+                </details>
 
-        <div id="fields-container" class="row g-3">
-            <!-- Form fields will be generated here -->
-        </div>
-
-        <h3 class="mt-4">Generated GS1 String:</h3>
-        <div class="alert alert-success text-center">
-            <div id="debugOutput">Welcome to the GS1 Barcode Generator!</div>
-            <div class="mt-4">
-                <div class="input-group mb-3">
-                    <input type="text" id="rawInput" class="form-control" placeholder="Enter raw text to generate barcode" oninput="generateBarcodeFromRaw()" value="Fill out the fields above, to generate a barcode">
-
-                    <button onclick="copyGS1()" class="btn btn-secondary input-group-text">Copy</button>
-                  </div>
+                <p class="disclaimer">
+                    For test purposes only. Hints help you spot mistakes, but the barcodes are not verified against the
+                    GS1 standard. Do not use them in production.
+                    <a href="https://github.com/xremix/GS1-Barcode-Generator-Web">Source on GitHub</a>
+                </p>
             </div>
-        </div>
-        <div class="row">
-            <div class="col-6" style="min-height: 50px">
-                <div class="card text-center">
-                    <div class="card-body">
-                        <h5 class="card-title">Data Matrix</h5>
-                    </div>
-                    <div class="card-img-top">
+        </main>
 
-                        <svg id="datamatrix" viewBox="0 0 14 14" width="265" height="265"></svg>
+        <section class="result" aria-labelledby="result-title">
+            <div class="result-inner">
+                <div class="head">
+                    <h2 id="result-title">Barcodes</h2>
+                    <button type="button" id="copy-link" disabled>Copy link</button>
+                </div>
+
+                <div id="empty" class="sheet empty">
+                    <p>Fill in a field or type raw text, and the barcodes appear here.</p>
+                    <button type="button" id="example" class="main">Load example</button>
+                </div>
+
+                <div id="symbols" class="sheet" hidden>
+                    <figure data-symbol="datamatrix">
+                        <figcaption>Data Matrix
+                            <span class="actions">
+                                <button type="button" class="main" data-action="png" aria-label="Download Data Matrix as PNG">PNG</button>
+                                <button type="button" data-action="svg" aria-label="Download Data Matrix as SVG">SVG</button>
+                                <button type="button" data-action="copy" aria-label="Copy Data Matrix image">Copy</button>
+                            </span>
+                        </figcaption>
+                        <div class="symbol" id="datamatrix" role="img" aria-label="Data Matrix barcode"></div>
+                        <p class="note" hidden></p>
+                    </figure>
+                    <figure data-symbol="barcode">
+                        <figcaption>Code 128
+                            <span class="actions">
+                                <button type="button" class="main" data-action="png" aria-label="Download Code 128 as PNG">PNG</button>
+                                <button type="button" data-action="svg" aria-label="Download Code 128 as SVG">SVG</button>
+                                <button type="button" data-action="copy" aria-label="Copy Code 128 image">Copy</button>
+                            </span>
+                        </figcaption>
+                        <div class="symbol" id="barcode" role="img" aria-label="Code 128 barcode"></div>
+                        <p class="note" hidden></p>
+                    </figure>
+                </div>
+
+                <div class="strings">
+                    <div id="debugOutput"></div>
+                    <label for="rawInput">Raw GS1 string</label>
+                    <div class="raw">
+                        <input type="text" id="rawInput" placeholder="Type or paste raw text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="rawNote">
+                        <button type="button" id="copy-raw" class="main" disabled>Copy</button>
                     </div>
-                    <button onclick="downloadBarcode('datamatrix', 'datamatrix')" class="btn btn-primary mt-2">Download Data Matrix</button>
+                    <p id="rawNote"></p>
                 </div>
             </div>
-            <div class="col-6">
-                <div class="card text-center">
-                    <div class="card-body">
-                        <h5 class="card-title">Code 128</h5>
-                    </div>
-                    <div class="card-img-top" style="min-height: 265px">
-                        <svg id="barcode"></svg>
-                    </div>
-                    <button onclick="downloadBarcode('barcode', 'barcode')" class="btn btn-primary mt-2">Download Barcode</button>
-                </div>
-            </div>
-        </div>
-
-
-        <div class="alert alert-info mt-4">
-            Disclaimer: This little helper tool is for test purposes only. It does not validate the barcode don't follow the GS1 standard. Do not use for any production purposes.
-        </div>
+        </section>
     </div>
+    <div id="status" class="sr" role="status"></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.0/dist/JsBarcode.all.min.js" integrity="sha384-23HNuz0DWwn63+KK+m8UDHqd2vgMZHYpwkTeStjefXlw0bFCKcKUwIDbUhMAj9Wp" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/gh/datalog/datamatrix-svg@2a678f5a4c45a783c3b024c2df76f36ad32667dc/datamatrix.min.js" integrity="sha384-ttP/DrFa3HWf9BefwJpJ6gKQKkD9O60FIC2Hg4c/DNQwCy4N913jqZYPct6fEerV" crossorigin="anonymous"></script>
+    <script src="gs1.js"></script>
     <script>
-        let gs1String = "";
-        let debugGS1String = "";
-        const GS = String.fromCharCode(29);
+        const $ = id => document.getElementById(id);
+        const SVG_NS = 'http://www.w3.org/2000/svg';
+        const EXAMPLE = '01=09506000134352&10=BATCH-42&17=301231&21=SN0001';
 
-        const formFields = [
-            {
-                "label": "GTIN (01)",
-                "placeholder": "8, 12, 13, or 14 digits",
-                "dataAi": "01",
-                "maxLength": 14
-            },
-            {
-                "label": "Batch Number (10)",
-                "placeholder": "Max. 20 alphanumeric characters",
-                "dataAi": "10",
-                "maxLength": 20,
-                "groupSeparator": true
-            },
-            {
-                "label": "Expiration Date (17)",
-                "placeholder": "YYMMDD",
-                "dataAi": "17",
-                "maxLength": 6
-            },
-            {
-                "label": "Serial Number (21)",
-                "placeholder": "Max. 20 alphanumeric characters",
-                "dataAi": "21",
-                "maxLength": 20,
-                "groupSeparator": true
-            },
-            {
-                "label": "Quantity (30)",
-                "placeholder": "Max 8 numeric characters",
-                "dataAi": "30",
-                "maxLength": 8,
-                "groupSeparator": true
+        let gs1String = '';
+        let cleared = null; // elements and raw text before "Clear all", for undo
+        const controls = new Map(); // field -> { input, select, hint, root }
+
+        /* ---------- Form ---------- */
+
+        function el(tag, props, ...children) {
+            const node = Object.assign(document.createElement(tag), props);
+            node.append(...children);
+            return node;
+        }
+
+        function createField(field) {
+            const id = `ai-${field.ai}`;
+            const input = el('input', { type: 'text', id, placeholder: GS1.describe(field), autocomplete: 'off', spellcheck: false });
+            input.setAttribute('aria-describedby', `${id}-hint`);
+            input.setAttribute('autocapitalize', 'off');
+            if (field.type === 'decimal') input.inputMode = 'decimal';
+            else {
+                input.maxLength = field.max;
+                if (field.type !== 'an') input.inputMode = 'numeric';
             }
-        ];
 
-        document.addEventListener('DOMContentLoaded', function() {
-            const fieldsContainer = document.getElementById('fields-container');
+            const aiText = el('span', { className: 'ai', textContent: `(${field.ai})` });
+            const unit = field.unit ? ` in ${field.unit}` : '';
+            const label = el('label', { htmlFor: id }, `${field.label}${unit} `, aiText);
+            const control = el('div', { className: 'control' }, input);
+            const hint = el('div', { className: 'hint', id: `${id}-hint` });
+            const root = el('div', { className: 'field' }, label, control, hint);
+            const entry = { input, hint, root, aiText, select: null };
 
-            formFields.forEach(field => {
-                const colDiv = document.createElement('div');
-                colDiv.className = 'col-md-6';
-                colDiv.setAttribute('data-ai', field.dataAi);
+            if (field.type === 'decimal') {
+                entry.select = el('select', { id: `${id}-decimals` });
+                entry.select.setAttribute('aria-label', `Decimal places for ${field.label}`);
+                for (let d = 0; d <= field.maxDecimals; d++) entry.select.append(new Option(`${d} decimals`, d));
+                entry.select.options[1].text = '1 decimal';
+                entry.select.value = field.decimals;
+                entry.select.addEventListener('change', updateBarcode);
+                control.append(entry.select);
+                input.addEventListener('change', () => {
+                    const result = GS1.normalizeDecimal(field, input.value);
+                    if (!result) return;
+                    if (result.decimals !== null) entry.select.value = result.decimals;
+                    input.value = result.value;
+                    updateBarcode();
+                });
+            }
+            if (field.type === 'date') control.append(...createDatePicker(field, input));
 
-                if (field.groupSeparator) {
-                    colDiv.setAttribute('data-groupSeparator', true);
-                }
+            input.addEventListener('input', updateBarcode);
+            controls.set(field, entry);
+            return root;
+        }
 
-                const label = document.createElement('label');
-                label.className = 'form-label';
-                label.textContent = field.label;
-
-                const input = document.createElement('input');
-                input.type = 'text';
-                input.className = 'form-control';
-                input.placeholder = field.placeholder;
-                input.oninput = updateBarcode;
-
-                if (field.maxLength) {
-                    input.maxLength = field.maxLength;
-                }
-
-                colDiv.appendChild(label);
-                colDiv.appendChild(input);
-                fieldsContainer.appendChild(colDiv);
+        function createDatePicker(field, input) {
+            const native = el('input', { type: 'date', className: 'native-date', tabIndex: -1 });
+            native.setAttribute('aria-hidden', 'true');
+            native.addEventListener('input', () => {
+                if (!native.value) return;
+                input.value = native.value.slice(2).replace(/-/g, '');
+                updateBarcode();
             });
-        });
+            const button = el('button', { type: 'button', className: 'pick' });
+            button.setAttribute('aria-label', `Choose ${field.label.toLowerCase()} from calendar`);
+            button.innerHTML = '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 5h14v12H3zM3 9h14M7 2.5V6M13 2.5V6"/></svg>';
+            button.addEventListener('click', () => {
+                const date = GS1.parseDate(input.value.trim());
+                const pad = number => String(number).padStart(2, '0');
+                native.value = date ? `${date.year}-${pad(date.month)}-${pad(date.day)}` : '';
+                try { native.showPicker(); } catch (e) { native.focus(); native.click(); }
+            });
+            return [native, button];
+        }
+
+        function buildForm() {
+            GS1.CORE.forEach(field => $('fields-container').append(createField(field)));
+            GS1.GROUPS.forEach(group => {
+                group.badge = el('span', { className: 'badge' });
+                group.root = el('details', { className: 'group' },
+                    el('summary', {}, group.title, group.badge),
+                    el('div', { className: 'fields' }, ...group.fields.map(createField)));
+                $('groups').append(group.root);
+            });
+        }
+
+        const currentAi = field => field.type === 'decimal' ? field.ai + controls.get(field).select.value : field.ai;
+
+        const readElements = () => GS1.FIELDS
+            .map(field => ({ field, ai: currentAi(field), value: controls.get(field).input.value }))
+            .filter(element => element.value.trim());
+
+        function writeElements(elements) {
+            const values = new Map(elements.map(element => [element.field, element]));
+            controls.forEach((entry, field) => {
+                const element = values.get(field);
+                entry.input.value = element ? element.value : '';
+                if (entry.select) entry.select.value = element ? element.ai.slice(-1) : field.decimals;
+            });
+        }
+
+        function revealUsedGroups() {
+            GS1.GROUPS.forEach(group => {
+                if (group.fields.some(field => controls.get(field).input.value.trim())) {
+                    group.root.open = true;
+                    $('more').open = true;
+                }
+            });
+        }
+
+        function updateHints() {
+            controls.forEach(({ input, hint, aiText }, field) => {
+                const ai = currentAi(field);
+                aiText.textContent = `(${ai})`;
+                const advice = GS1.check(field, input.value, ai);
+                hint.className = advice && advice.level === 'warn' ? 'hint warn' : 'hint';
+                hint.textContent = advice ? advice.text : '';
+                if (advice && advice.fix) {
+                    const button = el('button', { type: 'button', className: 'link', textContent: advice.fix.label });
+                    button.addEventListener('click', () => {
+                        input.value = advice.fix.value;
+                        input.focus();
+                        updateBarcode();
+                    });
+                    hint.append('. ', button);
+                }
+            });
+
+            let total = 0;
+            GS1.GROUPS.forEach(({ fields, badge }) => {
+                const used = fields.filter(field => controls.get(field).input.value.trim()).length;
+                total += used;
+                setBadge(badge, used, fields.length);
+            });
+            setBadge($('more-badge'), total, GS1.FIELDS.length - GS1.CORE.length);
+        }
+
+        function setBadge(badge, used, count) {
+            badge.className = used ? 'badge used' : 'badge';
+            badge.textContent = used ? `${used} in use` : `${count} available`;
+        }
+
+        function filterGroups() {
+            const query = $('search').value.trim().toLowerCase();
+            let matches = 0;
+            GS1.GROUPS.forEach(group => {
+                const groupMatches = group.title.toLowerCase().includes(query);
+                let visible = 0;
+                group.fields.forEach(field => {
+                    const name = `${field.label} ${field.unit || ''}`.toLowerCase();
+                    const digits = query.replace(/[()]/g, '');
+                    const byNumber = /^\d+$/.test(digits) && (field.ai.startsWith(digits) ||
+                        (field.type === 'decimal' && digits.length === 4 && digits.startsWith(field.ai)));
+                    const show = !query || groupMatches || name.includes(query) || byNumber;
+                    controls.get(field).root.hidden = !show;
+                    if (show) visible++;
+                });
+                group.root.hidden = !visible;
+                group.root.open = query ? visible > 0 : group.fields.some(field => controls.get(field).input.value.trim());
+                matches += visible;
+            });
+            $('no-match').hidden = matches > 0;
+        }
+
+        /* ---------- Barcodes ---------- */
 
         function updateBarcode() {
-            gs1String = "";
-            debugGS1String = "";
-            
-            document.querySelectorAll("[data-ai]").forEach(field => {
-                const ai = field.getAttribute("data-ai");
-                const value = field.querySelector("input").value.trim();
-                if (value) {
-                    gs1String += ai + value;
-                    debugGS1String += `(${ai})${value}`;
-                    if (field.getAttribute("data-groupSeparator") === "true") {
-                        gs1String += GS;
-                        debugGS1String += "␝";
-                    }
-                }
-            });
+            const elements = readElements();
+            gs1String = GS1.build(elements).raw;
+            $('rawInput').value = gs1String;
+            render(elements);
+        }
 
-            document.getElementById("rawInput").value = gs1String.trim();
-            document.getElementById("debugOutput").innerText = debugGS1String.trim();
+        function generateBarcodeFromRaw() {
+            const input = $('rawInput');
+            // The visible separator symbol is accepted as a stand-in for the control character
+            if (input.value.includes('␝')) input.value = input.value.replace(/␝/g, GS1.GS);
+            gs1String = input.value;
+            const elements = GS1.parse(gs1String);
+            writeElements(elements || []);
+            revealUsedGroups();
+            render(elements);
+        }
 
-            if (gs1String.length > 2) {
-                JsBarcode("#barcode", gs1String, {
-                    format: "CODE128",
-                    displayValue: true
-                });
+        /* elements is null when the raw text is not a GS1 element string */
+        function render(elements) {
+            const hasContent = gs1String.length > 0;
+            if (hasContent) forgetCleared();
+            updateHints();
 
-                renderDataMatrix();
+            $('empty').hidden = hasContent;
+            $('symbols').hidden = !hasContent;
+            $('copy-raw').disabled = !hasContent;
+            $('copy-link').disabled = !(elements && elements.length);
+            if (!cleared) $('clear').disabled = !hasContent;
+
+            $('debugOutput').replaceChildren(...(elements || []).flatMap(({ ai, value }) => [
+                el('b', { textContent: `(${ai})` }), value.trim(),
+                ...(GS1.needsSeparator(ai) ? [el('span', { textContent: '␝', title: 'Group separator' })] : [])
+            ]));
+            $('rawNote').textContent = hasContent && !elements ? 'Encoded as free text, because it does not read as a GS1 element string.' : '';
+
+            if (hasContent) {
+                renderSymbol('datamatrix', createDataMatrix);
+                renderSymbol('barcode', createCode128);
             }
         }
 
-        function renderDataMatrix() {
-            // The symbol grows with its content, so the viewBox has to follow it
-            const symbol = DATAMatrix(gs1String);
-            const target = document.getElementById("datamatrix");
-            target.setAttribute("viewBox", symbol.getAttribute("viewBox"));
-            target.innerHTML = symbol.innerHTML;
+        function renderSymbol(id, create) {
+            const figure = $(id).parentElement;
+            const note = figure.querySelector('.note');
+            let svg = null;
+            let message = '';
+            try {
+                svg = create();
+                if (id === 'barcode' && gs1String.length > 48) message = 'Longer than the 48 characters GS1-128 allows. Scanners may not read it.';
+            } catch (error) {
+                message = error.message;
+            }
+            $(id).replaceChildren(...(svg ? [svg] : []));
+            note.textContent = message;
+            note.hidden = !message;
+            figure.querySelectorAll('button').forEach(button => { button.disabled = !svg; });
         }
 
-        function downloadBarcode(elementId, filenamePrefix) {
-            const svgElement = document.getElementById(elementId);
-            const svgData = new XMLSerializer().serializeToString(svgElement);
-            const canvas = document.createElement('canvas');
-            const ctx = canvas.getContext('2d');
-            const img = new Image();
-            const fileName = `${filenamePrefix}-${gs1String.replace(GS, '')}.png`;
-            img.onerror = function() {
-                console.error('Error loading image');
-            };
-            img.onload = function() {
-                canvas.width = img.width;
-                canvas.height = img.height;
-                ctx.drawImage(img, 0, 0);
-                const pngFile = canvas.toDataURL('image/png');
-                const downloadLink = document.createElement('a');
-                downloadLink.href = pngFile;
-                downloadLink.download = fileName;
-                downloadLink.click();
-            };
-            console.log(svgData)
-            img.src = 'data:image/svg+xml;base64,' + btoa(svgData);
+        function createDataMatrix() {
+            if (typeof DATAMatrix === 'undefined') throw new Error('The Data Matrix library could not be loaded. Check your connection and reload.');
+            const svg = DATAMatrix({ msg: gs1String, pal: ['#000', '#fff'] });
+            const modules = svg.viewBox.baseVal.width;
+            if (modules < 10) throw new Error('This content is too long for a Data Matrix.');
+            svg.setAttribute('width', modules * 10);
+            svg.setAttribute('height', svg.viewBox.baseVal.height * 10);
+            return svg;
         }
-        function copyGS1() {
-        navigator.clipboard.writeText(gs1String).then(() => {
-        }).catch(err => {
-            alert('Could not copy the character');
+
+        function createCode128() {
+            if (typeof JsBarcode === 'undefined') throw new Error('The Code 128 library could not be loaded. Check your connection and reload.');
+            const svg = document.createElementNS(SVG_NS, 'svg');
+            let valid = true;
+            JsBarcode(svg, gs1String, {
+                format: 'CODE128',
+                displayValue: true,
+                text: gs1String.split(GS1.GS).join('') || ' ',
+                margin: 20,
+                valid: result => { valid = result; }
+            });
+            if (!valid) throw new Error('Code 128 cannot encode one of these characters.');
+            const width = parseFloat(svg.getAttribute('width'));
+            const height = parseFloat(svg.getAttribute('height'));
+            svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+            return svg;
+        }
+
+        /* ---------- Export ---------- */
+
+        const svgBlob = svg => new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' });
+
+        async function pngBlob(svg, scale) {
+            const url = URL.createObjectURL(svgBlob(svg));
+            try {
+                const image = new Image();
+                image.src = url;
+                await image.decode();
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.ceil(parseFloat(svg.getAttribute('width')) * scale);
+                canvas.height = Math.ceil(parseFloat(svg.getAttribute('height')) * scale);
+                const context = canvas.getContext('2d');
+                context.fillStyle = '#fff';
+                context.fillRect(0, 0, canvas.width, canvas.height);
+                context.drawImage(image, 0, 0, canvas.width, canvas.height);
+                return await new Promise((resolve, reject) =>
+                    canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('empty image')), 'image/png'));
+            } finally {
+                URL.revokeObjectURL(url);
+            }
+        }
+
+        function download(blob, name) {
+            const url = URL.createObjectURL(blob);
+            const link = el('a', { href: url, download: name });
+            document.body.append(link);
+            link.click();
+            link.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 10000);
+        }
+
+        /* Shows the outcome on the button itself and announces it */
+        async function run(button, done, action) {
+            const label = button.dataset.label || (button.dataset.label = button.textContent);
+            let text = done;
+            try { await action(); } catch (error) {
+                console.error(error);
+                text = 'Failed';
+            }
+            button.textContent = text;
+            $('status').textContent = text;
+            clearTimeout(button.timer);
+            button.timer = setTimeout(() => {
+                button.textContent = label;
+                $('status').textContent = '';
+            }, 1600);
+        }
+
+        function exportSymbol(button) {
+            const id = button.closest('figure').dataset.symbol;
+            const svg = $(id).querySelector('svg');
+            const name = `${id}-${gs1String.replace(/[\u0000-\u001f<>:"/\\|?*]/g, '').slice(0, 100)}`;
+            const scale = id === 'barcode' ? 3 : 1;
+            const actions = {
+                png: ['Saved', async () => download(await pngBlob(svg, scale), `${name}.png`)],
+                svg: ['Saved', async () => download(svgBlob(svg), `${name}.svg`)],
+                // Safari needs the promise inside the ClipboardItem to keep the user gesture
+                copy: ['Copied', () => navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob(svg, scale) })])]
+            };
+            run(button, ...actions[button.dataset.action]);
+        }
+
+        /* ---------- Clear and undo ---------- */
+
+        function forgetCleared() {
+            cleared = null;
+            $('clear').textContent = 'Clear all';
+        }
+
+        function toggleClear() {
+            if (cleared) {
+                const { elements, raw } = cleared;
+                writeElements(elements);
+                revealUsedGroups();
+                gs1String = $('rawInput').value = raw;
+                render(elements.length ? elements : null);
+                return;
+            }
+            cleared = { elements: readElements(), raw: gs1String };
+            writeElements([]);
+            updateBarcode();
+            $('clear').textContent = 'Undo clear';
+        }
+
+        /* ---------- Start ---------- */
+
+        function prefill(search) {
+            const elements = GS1.elementsFromParams(GS1.parseQuery(search));
+            writeElements(elements);
+            revealUsedGroups();
+            updateBarcode();
+        }
+
+        buildForm();
+        $('rawInput').addEventListener('input', generateBarcodeFromRaw);
+        $('search').addEventListener('input', filterGroups);
+        $('clear').addEventListener('click', toggleClear);
+        $('example').addEventListener('click', () => prefill(EXAMPLE));
+        $('symbols').addEventListener('click', event => {
+            const button = event.target.closest('button');
+            if (button) exportSymbol(button);
         });
-    }
-
-    function generateBarcodeFromRaw() {
-        const rawText = document.getElementById('rawInput').value;
-        if (rawText) {
-            gs1String = rawText;
-            document.getElementById('rawInput').value = gs1String;
-            renderDataMatrix();
-            JsBarcode("#barcode", gs1String, {
-                    format: "CODE128",
-                    displayValue: true
-                });
-        } 
-    }
+        $('copy-raw').addEventListener('click', event =>
+            run(event.currentTarget, 'Copied', () => navigator.clipboard.writeText(gs1String)));
+        $('copy-link').addEventListener('click', event =>
+            run(event.currentTarget, 'Link copied', () => navigator.clipboard.writeText(
+                `${location.href.split(/[?#]/)[0]}?${GS1.toQuery(readElements())}`)));
+        prefill(location.search);
     </script>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 </body>
 
 </html>
