@@ -207,8 +207,16 @@
                     displayValue: true
                 });
 
-                document.getElementById("datamatrix").innerHTML = DATAMatrix(gs1String).innerHTML;
+                renderDataMatrix();
             }
+        }
+
+        function renderDataMatrix() {
+            // The symbol grows with its content, so the viewBox has to follow it
+            const symbol = DATAMatrix(gs1String);
+            const target = document.getElementById("datamatrix");
+            target.setAttribute("viewBox", symbol.getAttribute("viewBox"));
+            target.innerHTML = symbol.innerHTML;
         }
 
         function downloadBarcode(elementId, filenamePrefix) {
@@ -246,7 +254,7 @@
         if (rawText) {
             gs1String = rawText;
             document.getElementById('rawInput').value = gs1String;
-            document.getElementById('datamatrix').innerHTML = DATAMatrix(gs1String).innerHTML;
+            renderDataMatrix();
             JsBarcode("#barcode", gs1String, {
                     format: "CODE128",
                     displayValue: true
