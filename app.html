@@ -141,6 +141,10 @@
         figure:not([hidden]) + figure { border-top: 2px dashed #c9c9cf; }
         figcaption { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; font-weight: 600; margin-bottom: 14px; }
         figcaption button { min-height: 44px; padding: 6px 12px; font-size: .9375rem; }
+        .menu { position: relative; }
+        .menu > button::after { content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 2px 3px 10px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+        .menu-items { position: absolute; z-index: 1; top: calc(100% + 6px); left: 0; display: grid; min-width: 100%; padding: 4px; background: #fff; border: 1.5px solid #17171a; border-radius: 6px; box-shadow: 0 6px 18px rgb(0 0 0 / .2); }
+        .menu-items button { border: 0; text-align: left; white-space: nowrap; }
         .symbol { display: grid; place-items: center; }
         .symbol svg { display: block; max-width: 100%; height: auto; }
         #datamatrix svg { width: min(210px, 60vw); }
@@ -259,8 +263,13 @@
                     <figure data-symbol="datamatrix">
                         <figcaption>Data Matrix
                             <span class="actions">
-                                <button type="button" class="main" data-action="png" aria-label="Download Data Matrix as PNG">PNG</button>
-                                <button type="button" data-action="svg" aria-label="Download Data Matrix as SVG">SVG</button>
+                                <span class="menu">
+                                    <button type="button" class="main" data-menu aria-expanded="false" aria-controls="datamatrix-files">Download</button>
+                                    <span class="menu-items" id="datamatrix-files" hidden>
+                                        <button type="button" data-action="png" aria-label="Download Data Matrix as PNG">PNG image</button>
+                                        <button type="button" data-action="svg" aria-label="Download Data Matrix as SVG">SVG vector</button>
+                                    </span>
+                                </span>
                                 <button type="button" data-action="copy" aria-label="Copy Data Matrix image">Copy</button>
                             </span>
                         </figcaption>
@@ -270,8 +279,13 @@
                     <figure data-symbol="barcode" hidden>
                         <figcaption>Code 128
                             <span class="actions">
-                                <button type="button" class="main" data-action="png" aria-label="Download Code 128 as PNG">PNG</button>
-                                <button type="button" data-action="svg" aria-label="Download Code 128 as SVG">SVG</button>
+                                <span class="menu">
+                                    <button type="button" class="main" data-menu aria-expanded="false" aria-controls="barcode-files">Download</button>
+                                    <span class="menu-items" id="barcode-files" hidden>
+                                        <button type="button" data-action="png" aria-label="Download Code 128 as PNG">PNG image</button>
+                                        <button type="button" data-action="svg" aria-label="Download Code 128 as SVG">SVG vector</button>
+                                    </span>
+                                </span>
                                 <button type="button" data-action="copy" aria-label="Copy Code 128 image">Copy</button>
                             </span>
                         </figcaption>
@@ -742,7 +756,39 @@
                 // Safari needs the promise inside the ClipboardItem to keep the user gesture
                 copy: ['Copied', () => navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob(svg, scale) })])]
             };
-            run(button, ...actions[button.dataset.action]);
+            // The menu is closed by now, so its button shows the outcome
+            const menu = button.closest('.menu');
+            run(menu ? menu.querySelector('[data-menu]') : button, ...actions[button.dataset.action]);
+        }
+
+        function toggleMenu(button, open) {
+            button.setAttribute('aria-expanded', open);
+            button.nextElementSibling.hidden = !open;
+        }
+
+        function closeMenus(except) {
+            document.querySelectorAll('[data-menu][aria-expanded="true"]').forEach(button => {
+                if (button !== except) toggleMenu(button, false);
+            });
+        }
+
+        function setupMenus() {
+            document.addEventListener('click', event => {
+                const button = event.target.closest('[data-menu]');
+                closeMenus(button);
+                if (button) toggleMenu(button, button.getAttribute('aria-expanded') !== 'true');
+            });
+            document.addEventListener('keydown', event => {
+                const open = document.querySelector('[data-menu][aria-expanded="true"]');
+                if (event.key !== 'Escape' || !open) return;
+                closeMenus();
+                open.focus();
+            });
+            // Tabbing out of the menu closes it
+            document.addEventListener('focusin', event => {
+                const menu = event.target.closest('.menu');
+                closeMenus(menu && menu.querySelector('[data-menu]'));
+            });
         }
 
         /* ---------- Clear and undo ---------- */
@@ -1043,6 +1089,7 @@
 
         buildForm();
         setupPrint();
+        setupMenus();
         $('rawInput').addEventListener('input', generateBarcodeFromRaw);
         $('search').addEventListener('input', filterGroups);
         $('clear').addEventListener('click', toggleClear);
@@ -1051,7 +1098,7 @@
         $('random-add').addEventListener('click', addRandomCodes);
         $('example').addEventListener('click', () => prefill(EXAMPLE));
         $('symbols').addEventListener('click', event => {
-            const button = event.target.closest('button');
+            const button = event.target.closest('button[data-action]');
             if (button) exportSymbol(button);
         });
         $('copy-raw').addEventListener('click', event =>
