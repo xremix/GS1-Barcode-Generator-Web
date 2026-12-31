@@ -135,8 +135,19 @@
         .choice label:hover span { background: color-mix(in srgb, currentColor 10%, transparent); }
         .choice input:checked + span { background: var(--label-ink); color: #fff; }
         .choice input:focus-visible + span { outline: 3px solid #2f6bff; outline-offset: 2px; }
-        .empty { padding: 48px 24px; text-align: center; }
-        .empty p { max-width: 34ch; margin: 0 auto 20px; }
+        .empty { padding: 8px 0 24px; }
+        .empty .arrow { display: block; width: clamp(72px, 9vw, 120px); }
+        .empty .start { margin: 20px 0 8px; font-size: clamp(1.75rem, 3vw, 2.25rem); font-weight: 700; line-height: 1.1; letter-spacing: -.02em; }
+        .empty .alternatives { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-top: 20px; }
+        .empty .alternatives button { min-height: 44px; }
+        #to-list { display: inline-block; margin-top: 16px; color: inherit; }
+        .narrow-only { display: none; }
+        @media (min-width: 900px) { .empty { padding-top: 104px; } } /* level with the first fields */
+        @media (max-width: 899px) {
+            .wide-only { display: none; }
+            .narrow-only { display: inline; }
+            .empty .arrow { width: 72px; height: 72px; margin-left: -15px; transform: rotate(90deg); }
+        }
         figure { padding: 20px; }
         figure:not([hidden]) + figure { border-top: 2px dashed #c9c9cf; }
         figcaption { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; font-weight: 600; margin-bottom: 14px; }
@@ -239,7 +250,7 @@
 
         <section class="result" aria-labelledby="result-title">
             <div class="result-inner">
-                <div class="head">
+                <div class="head" data-filled hidden>
                     <h2 id="result-title">Barcodes</h2>
                     <span class="actions">
                         <button type="button" id="copy-link" disabled>Copy link</button>
@@ -247,16 +258,21 @@
                     </span>
                 </div>
 
-                <fieldset class="choice" id="symbol-choice">
+                <fieldset class="choice" id="symbol-choice" data-filled hidden>
                     <legend class="sr">Barcode format</legend>
                     <label><input type="radio" name="symbol" value="datamatrix" checked><span>Data Matrix</span></label>
                     <label><input type="radio" name="symbol" value="barcode"><span>Code 128</span></label>
                     <label><input type="radio" name="symbol" value="both"><span>Both</span></label>
                 </fieldset>
 
-                <div id="empty" class="sheet empty">
-                    <p>Fill in a field or type raw text, and the barcodes appear here.</p>
-                    <button type="button" id="example" class="main">Load example</button>
+                <div id="empty" class="empty">
+                    <svg class="arrow" viewBox="0 0 96 64" fill="none" stroke="currentColor" stroke-width="8" aria-hidden="true"><path d="M94 32H8M34 5 7 32l27 27"/></svg>
+                    <p class="start">Start <span class="wide-only">on the left</span><span class="narrow-only">above</span></p>
+                    <p>Fill in any field and your barcode appears here.</p>
+                    <p class="alternatives">
+                        <button type="button" id="example" class="link">Load example</button>
+                        <button type="button" id="open-raw" class="link">Paste raw GS1 string</button>
+                    </p>
                 </div>
 
                 <div id="symbols" class="sheet" hidden>
@@ -294,7 +310,7 @@
                     </figure>
                 </div>
 
-                <div class="strings">
+                <div class="strings" id="strings" hidden>
                     <div id="debugOutput"></div>
                     <label for="rawInput">Raw GS1 string</label>
                     <div class="raw">
@@ -302,8 +318,8 @@
                         <button type="button" id="copy-raw" class="main" disabled>Copy</button>
                     </div>
                     <p id="rawNote"></p>
-                    <a id="to-list" href="#print" style="color: inherit" hidden></a>
                 </div>
+                <a id="to-list" href="#print" hidden></a>
             </div>
         </section>
     </div>
@@ -400,6 +416,7 @@
 
         let gs1String = '';
         let currentElements = null; // null when the raw text is not a GS1 element string
+        let rawOpen = false; // keeps the raw input visible while it is empty
         let cleared = null; // elements and raw text before "Clear all", for undo
         let beforeRandom = null; // the same before "Random values"
         const controls = new Map(); // field -> { input, select, hint, root }
@@ -566,6 +583,7 @@
         /* ---------- Barcodes ---------- */
 
         function updateBarcode() {
+            rawOpen = false;
             const elements = readElements();
             gs1String = GS1.build(elements).raw;
             $('rawInput').value = gs1String;
@@ -573,6 +591,7 @@
         }
 
         function generateBarcodeFromRaw() {
+            rawOpen = true;
             const input = $('rawInput');
             // The visible separator symbol is accepted as a stand-in for the control character
             if (input.value.includes('␝')) input.value = input.value.replace(/␝/g, GS1.GS);
@@ -594,7 +613,9 @@
             $('random-fields').textContent = `with ${elements && elements.length ? 'the identifiers filled in above' : 'the basic identifiers'}: ${used.map(({ ai }) => `(${ai})`).join(' ')}`;
             updateHints();
 
-            $('empty').hidden = hasContent;
+            $('empty').hidden = hasContent || rawOpen;
+            document.querySelectorAll('[data-filled]').forEach(node => { node.hidden = !hasContent; });
+            $('strings').hidden = !hasContent && !rawOpen;
             $('symbols').hidden = !hasContent;
             $('copy-raw').disabled = !hasContent;
             $('copy-link').disabled = !(elements && elements.length);
@@ -1096,6 +1117,11 @@
         $('random').addEventListener('click', randomize);
         $('undo-random').addEventListener('click', () => { restore(beforeRandom); $('random').focus(); });
         $('random-add').addEventListener('click', addRandomCodes);
+        $('open-raw').addEventListener('click', () => {
+            rawOpen = true;
+            render([]);
+            $('rawInput').focus();
+        });
         $('example').addEventListener('click', () => prefill(EXAMPLE));
         $('symbols').addEventListener('click', event => {
             const button = event.target.closest('button[data-action]');
