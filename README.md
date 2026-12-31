@@ -14,6 +14,7 @@ The previous address keeps working with the same parameters:
 
 - GTIN, batch number, expiration date, serial number and quantity at a glance
 - 80 more AIs in an expandable, searchable section: dates, logistics, locations, measures, prices, healthcare and more
+- Choose Data Matrix, Code 128 or both
 - Hints for check digits, dates, lengths and characters. They never block you, so invalid test data is possible
 - Raw input: paste a GS1 string and it is split into the fields
 - Print list with several codes: add them one by one or import them from a spreadsheet, then create a PDF with labels
